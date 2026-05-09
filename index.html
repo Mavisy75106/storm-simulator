@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🌩️ 雷暴天氣互動模擬器</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#0a0a12;--surface:#12121e;--border:#2a2a4a;
+    --text:#d0d0e0;--text-dim:#8888aa;
+    --bolt:#ffd700;--cloud:#4a4a6a;--rain:#6688cc;
+  }
+  body{
+    background:var(--bg);color:var(--text);
+    font-family:'Segoe UI','Noto Sans TC',sans-serif;
+    min-height:100vh;overflow-x:hidden;
+  }
+  #header{
+    background:linear-gradient(180deg,rgba(10,10,18,.95),rgba(10,10,18,.7));
+    border-bottom:1px solid var(--border);
+    padding:16px 20px;text-align:center;
+    position:sticky;top:0;z-index:100;backdrop-filter:blur(10px);
+  }
+  #header h1{
+    font-size:22px;font-weight:700;
+    background:linear-gradient(135deg,#ffd700,#ff6b00,#ffd700);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  #header p{font-size:12px;color:var(--text-dim);margin-top:2px}
+  #main{max-width:800px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .card{
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:12px;padding:16px;
+  }
+  .card h2{font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+  input[type=range]{
+    -webkit-appearance:none;width:100%;height:6px;
+    background:rgba(255,255,255,.1);border-radius:3px;outline:none;margin:8px 0;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:18px;height:18px;
+    background:linear-gradient(135deg,#ffd700,#ff6b00);border-radius:50%;cursor:pointer;
+  }
+  .slider-label{display:flex;justify-content:space-between;font-size:12px;color:var(--text-dim)}
+  .slider-label .val{color:var(--bolt);font-weight:600}
+  button{
+    background:linear-gradient(135deg,#ffd700,#ff6b00);
+    border:none;border-radius:8px;padding:12px 24px;
+    color:#000;font-weight:700;font-size:14px;cursor:pointer;
+    transition:transform .15s;margin-top:8px;
+  }
+  button:hover{transform:scale(1.03)}
+  button:active{transform:scale(.97)}
+  .btn-secondary{
+    background:linear-gradient(135deg,#4a4a6a,#6a6a8a);color:#fff;
+  }
+  #storm-canvas{
+    width:100%;height:350px;border-radius:10px;
+    border:1px solid var(--border);display:block;cursor:crosshair;
+  }
+  #info-panel{display:none}
+  #info-panel.show{display:block}
+  #info-content{
+    font-size:13px;line-height:1.7;color:var(--text-dim);
+  }
+  #info-content strong{color:var(--bolt)}
+  .stat-grid{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0;
+  }
+  .stat-box{
+    background:rgba(255,255,255,.03);border:1px solid var(--border);
+    border-radius:8px;padding:12px;text-align:center;
+  }
+  .stat-box .num{font-size:22px;font-weight:700;color:var(--bolt)}
+  .stat-box .label{font-size:10px;color:var(--text-dim);margin-top:4px}
+  .fact-box{
+    background:linear-gradient(135deg,rgba(255,215,0,.08),rgba(255,107,0,.08));
+    border:1px solid rgba(255,215,0,.3);border-radius:10px;padding:14px;
+    margin-top:10px;
+  }
+  .fact-box p{font-size:13px;color:var(--text-dim);line-height:1.6}
+  .fact-box .emoji{font-size:30px;margin-bottom:6px}
+  .lightning-log{
+    max-height:150px;overflow-y:auto;font-size:12px;
+    font-family:'Courier New',monospace;color:var(--text-dim);
+  }
+  .log-entry{padding:3px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+  .log-entry .time{color:var(--bolt)}
+  #controls-bottom{display:flex;gap:8px;flex-wrap:wrap}
+  .tag{
+    display:inline-block;padding:3px 10px;border-radius:12px;
+    font-size:10px;background:rgba(255,255,255,.06);border:1px solid var(--border);
+    margin:2px;color:var(--text-dim);
+  }
+  @keyframes flash{
+    0%{opacity:0}
+    10%{opacity:1}
+    100%{opacity:0}
+  }
+  #flash-overlay{
+    position:fixed;top:0;left:0;right:0;bottom:0;
+    background:rgba(255,255,255,0);pointer-events:none;z-index:50;
+    transition:background .1s;
+  }
+  #flash-overlay.active{background:rgba(255,255,255,.7)}
+</style>
+</head>
+<body>
+
+<div id="flash-overlay"></div>
+
+<div id="header">
+  <h1>🌩️ 雷暴天氣互動模擬器</h1>
+  <p>探索閃電的物理原理與大氣電現象</p>
+</div>
+
+<div id="main">
+  <div class="card">
+    <h2>⚙️ 環境參數</h2>
+    <div class="slider-label">
+      <span>雲層濃度</span><span class="val" id="cloud-val">70%</span>
+    </div>
+    <input type="range" id="cloud-density" min="10" max="100" value="70"
+      oninput="document.getElementById('cloud-val').textContent=this.value+'%'">
+    <div class="slider-label">
+      <span>空氣濕度</span><span class="val" id="humidity-val">60%</span>
+    </div>
+    <input type="range" id="humidity" min="10" max="100" value="60"
+      oninput="document.getElementById('humidity-val').textContent=this.value+'%'">
+    <div class="slider-label">
+      <span>風速</span><span class="val" id="wind-val">3 m/s</span>
+    </div>
+    <input type="range" id="wind" min="0" max="10" value="3" step="0.5"
+      oninput="document.getElementById('wind-val').textContent=this.value+' m/s'">
+    <div class="slider-label">
+      <span>溫度</span><span class="val" id="temp-val">25°C</span>
+    </div>
+    <input type="range" id="temp" min="-10" max="45" value="25"
+      oninput="document.getElementById('temp-val').textContent=this.value+'°C'">
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button onclick="toggleStorm()" id="storm-btn">🌩️ 啟動雷暴</button>
+      <button class="btn-secondary" onclick="createLightning()">⚡ 手動觸發閃電</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🎮 互動畫布 <span class="tag">點擊畫面觸發閃電</span></h2>
+    <canvas id="storm-canvas"></canvas>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="num" id="s-bolts">0</div><div class="label">閃電次數</div></div>
+      <div class="stat-box"><div class="num" id="s-charge">0</div><div class="label">電荷累積</div></div>
+      <div class="stat-box"><div class="num" id="s-temp">25°</div><div class="label">體感溫度</div></div>
+    </div>
+  </div>
+
+  <div id="info-panel" class="card">
+    <h2>📖 閃電科學知識</h2>
+    <div id="info-content"></div>
+    <div class="fact-box">
+      <div class="emoji">⚡</div>
+      <p id="fact-text"></p>
+      <button onclick="newFact()" style="margin-top:8px;padding:6px 14px;font-size:12px">🔄 換一個</button>
+    </div>
+  </div>
+
+  <div class="card" id="log-panel" style="display:none">
+    <h2>📊 雷暴日誌</h2>
+    <div class="lightning-log" id="log-entries"></div>
+  </div>
+</div>
+
+<script>
+const canvas=document.getElementById('storm-canvas');
+const ctx=canvas.getContext('2d');
+let stormRunning=false,boltCount=0,charge=0,lights=[];
+let clouds=[];
+let animFrame=null;
+
+const facts=[
+  "閃電的溫度可達約 30,000°C，比太陽表面溫度（約 5,500°C）還要高五倍！☀️",
+  "閃電每秒鐘可以打地球約 100 次，一天超過 800 萬次！",
+  "閃電的長度可以達到數公里，最長的閃電記錄超過 320 公里！",
+  "閃電的電壓可達 1 億到 10 億伏特，足以讓 25 萬盞 100 瓦的燈泡同時亮著！",
+  "閃電的速度每秒可達約 270,000 公里，幾乎是光的速度！",
+  "閃電產生臭氧（O₃），這就是為什麼雷電過後空氣會特別清新！",
+  "人被打到閃電的存活率約 70%，多數倖存者會有神經系統損傷。",
+  "閃電的聲波（雷聲）因為在不同溫度空氣中傳播速度不同，會產生轟鳴聲。",
+  "球狀閃電是一種罕見的自然現象，呈現發光的球體，能漂浮移動，持續數秒至數分鐘。",
+  "閃電產生大量的氮氧化物，這些是天然的氮肥，對植物生長非常重要！",
+  "火山爆發時也會產生火山閃電，是由火山灰顆粒摩擦產生的靜電。",
+  "木星上的閃電比地球上強 1000 倍，木星閃電可達 10 萬安培。",
+  "閃電可以產生閃電球（球狀閃電），這是一種極其罕見的自然現象。",
+  "閃電產生的熱能讓空氣瞬間膨脹，產生衝擊波，這就是雷聲的來源。"
+];
+
+function resizeCanvas(){
+  canvas.width=canvas.offsetWidth*2;
+  canvas.height=canvas.offsetHeight*2;
+  ctx.scale(2,2);
+}
+
+function initClouds(){
+  clouds=[];
+  const density=parseInt(document.getElementById('cloud-density').value)/100;
+  const count=Math.floor(density*30)+5;
+  for(let i=0;i<count;i++){
+    clouds.push({
+      x:Math.random()*canvas.offsetWidth,
+      y:Math.random()*100+10,
+      w:80+Math.random()*120,
+      h:30+Math.random()*40,
+      speed:0.1+Math.random()*0.3,
+      opacity:0.3+Math.random()*0.5
+    });
+  }
+}
+
+function createBolt(x,y){
+  const segments=[];
+  let cx=x,cy=y;
+  const hue=Math.random()*40+20;
+  const length=60+Math.random()*150;
+  const angle=-Math.PI/2+(Math.random()-0.5)*0.5;
+  const branches=Math.floor(Math.random()*3);
+
+  segments.push({x:cx,y:cy,startX:cx,startY:cy,color:'#ffffff',alpha:1,width:3});
+
+  for(let i=0;i<length;i+=5){
+    const nx=cx+Math.cos(angle)*5+(Math.random()-0.5)*20;
+    const ny=cy+Math.sin(angle)*5+Math.random()*10;
+    const alpha=1-i/length;
+    const width=Math.max(1,3-i/30);
+    segments.push({x:nx,y:ny,startX:cx,startY:cy,color:hue,alpha,width});
+    cx=nx;cy=ny;
+  }
+
+  for(let b=0;b<branches;b++){
+    let bx=cx,by=cy;
+    const bLen=20+Math.random()*60;
+    for(let i=0;i<bLen;i+=5){
+      segments.push({
+        x:bx+Math.cos(angle+(Math.random()-0.5))*5,
+        y:by+Math.random()*8,
+        startX:bx,startY:by,
+        color:'#ffd700',alpha:0.6,bwidth:1
+      });
+      bx+=Math.cos(angle+(Math.random()-0.5))*3;
+      by+=Math.random()*5;
+    }
+  }
+
+  return segments;
+}
+
+function drawBolt(segments){
+  segments.forEach((seg,i)=>{
+    ctx.beginPath();
+    ctx.moveTo(seg.startX,seg.startY);
+    ctx.lineTo(seg.x,seg.y);
+    ctx.strokeStyle=`hsla(${seg.color||50},${seg.color?'100%':'0%'},${50+seg.alpha*50}%,${seg.alpha})`;
+    ctx.lineWidth=seg.width||2;
+    ctx.shadowBlur=seg.alpha*20;
+    ctx.shadowColor=`hsla(${seg.color||50},100%,60%,${seg.alpha})`;
+    ctx.stroke();
+    ctx.shadowBlur=0;
+  });
+}
+
+function flashScreen(){
+  const overlay=document.getElementById('flash-overlay');
+  overlay.classList.add('active');
+  setTimeout(()=>overlay.classList.remove('active'),150);
+}
+
+function logBolt(){
+  const panel=document.getElementById('log-panel');
+  panel.style.display='block';
+  const entries=document.getElementById('log-entries');
+  const now=new Date();
+  const time=now.toLocaleTimeString('zh-TW');
+  const type=['雲對地','雲間','內雲'];
+  const t=type[Math.floor(Math.random()*type.length)];
+  const strength=(8+Math.random()*7).toFixed(1);
+  const entry=document.createElement('div');
+  entry.className='log-entry';
+  entry.innerHTML=`<span class="time">${time}</span> ${t}閃電 | 強度: ${strength} | 距離: ${(Math.random()*50+5).toFixed(1)}km`;
+  entries.insertBefore(entry,entries.firstChild);
+  if(entries.children.length>50) entries.removeChild(entries.lastChild);
+}
+
+function triggerLightning(x,y){
+  if(!stormRunning)return;
+  const bx=x||canvas.offsetWidth*Math.random();
+  const by=y||canvas.offsetHeight*0.3;
+  const bolt=createBolt(bx,by);
+  lights.push({segments:bolt,age:0,maxAge:20});
+  boltCount++;charge+=Math.floor(Math.random()*50)+10;
+  flashScreen();
+  logBolt();
+  updateStats();
+}
+
+function updateStats(){
+  document.getElementById('s-bolts').textContent=boltCount;
+  document.getElementById('s-charge').textContent=charge+'kV';
+  const temp=parseInt(document.getElementById('temp').value);
+  const wind=parseFloat(document.getElementById('wind').value);
+  const feels=Math.round(temp+wind*1.5);
+  document.getElementById('s-temp').textContent=feels+'°';
+}
+
+function toggleStorm(){
+  stormRunning=!stormRunning;
+  const btn=document.getElementById('storm-btn');
+  btn.textContent=stormRunning?'🌩️ 停止雷暴':'🌩️ 啟動雷暴';
+  btn.style.background=stormRunning?
+    'linear-gradient(135deg,#ff6b00,#ff2200)':
+    'linear-gradient(135deg,#ffd700,#ff6b00)';
+  if(stormRunning){
+    initClouds();
+    showInfo();
+    autoTrigger();
+  } else {
+    lights=[];
+  }
+}
+
+function autoTrigger(){
+  if(!stormRunning)return;
+  const humidity=parseInt(document.getElementById('humidity').value);
+  const delay=Math.max(200,3000-humidity*25+Math.random()*2000);
+  setTimeout(()=>{
+    if(stormRunning)triggerLightning();
+    autoTrigger();
+  },delay);
+}
+
+function showInfo(){
+  document.getElementById('info-panel').classList.add('show');
+  document.getElementById('info-content').innerHTML=`
+    <p><strong>閃電形成原理：</strong></p>
+    <p>當雲層中的水滴和冰粒相互摩擦時，會產生靜電。帶負電的冰粒下沉到雲底，
+    帶正電的水滴上升到雲頂。當電荷差夠大時，空氣被擊穿，產生放電現象——這就是閃電。</p>
+    <p style="margin-top:8px"><strong>閃電的溫度可達 30,000°C</strong>，是太陽表面溫度的 5 倍以上！
+    它瞬間加熱空氣，產生膨脹和壓縮波，就是我們听到的雷聲。</p>
+    <p style="margin-top:8px"><strong>⚠️ 安全提示：</strong>雷雨時請避免在樹下、水邊停留，
+    室內應避免使用淋浴和電器。記住「看到閃電，開始數數，數到 30 前進室內」的安全法則。</p>
+  `;
+  newFact();
+}
+
+function newFact(){
+  document.getElementById('fact-text').textContent=facts[Math.floor(Math.random()*facts.length)];
+}
+
+canvas.onclick=(e)=>{
+  const rect=canvas.getBoundingClientRect();
+  const x=e.clientX-rect.left;
+  const y=e.clientY-rect.top;
+  triggerLightning(x,y);
+};
+
+let lastTime=0;
+function render(time){
+  const dt=time-lastTime;
+  lastTime=time;
+  ctx.clearRect(0,0,canvas.offsetWidth,canvas.offsetHeight);
+
+  // Background gradient based on params
+  const cloudDensity=parseInt(document.getElementById('cloud-density').value)/100;
+  const bg=ctx.createLinearGradient(0,0,0,canvas.offsetHeight);
+  bg.addColorStop(0,`rgba(${20+cloudDensity*40},${20+cloudDensity*20},${40+cloudDensity*30},1)`);
+  bg.addColorStop(1,`rgba(5,5,15,1)`);
+  ctx.fillStyle=bg;
+  ctx.fillRect(0,0,canvas.offsetWidth,canvas.offsetHeight);
+
+  // Draw clouds
+  const humidity=parseInt(document.getElementById('humidity').value)/100;
+  clouds.forEach(c=>{
+    if(stormRunning)c.x+=c.speed*(parseFloat(document.getElementById('wind').value)/3);
+    if(c.x>canvas.offsetWidth+100)c.x=-c.w;
+    ctx.beginPath();
+    ctx.ellipse(c.x,c.y,c.w/2,c.h/2,0,0,Math.PI*2);
+    ctx.fillStyle=`rgba(60,50,80,${c.opacity*humidity})`;
+    ctx.fill();
+    // Cloud highlights
+    ctx.beginPath();
+    ctx.ellipse(c.x,c.y-c.h/4,c.w/3,c.h/3,0,0,Math.PI*2);
+    ctx.fillStyle=`rgba(100,80,120,${c.opacity*0.5*humidity})`;
+    ctx.fill();
+  });
+
+  // Draw lights (bolts)
+  lights.forEach((light,idx)=>{
+    drawBolt(light.segments);
+    light.age++;
+  });
+  lights=lights.filter(l=>l.age<l.maxAge);
+
+  // Rain particles when storm running
+  if(stormRunning){
+    ctx.fillStyle='rgba(100,130,200,0.3)';
+    for(let i=0;i<50;i++){
+      const rx=Math.random()*canvas.offsetWidth;
+      const ry=(time*0.3+i*7)%canvas.offsetHeight;
+      const rw=Math.random()*2+1;
+      ctx.fillRect(rx,ry,rw,8);
+    }
+  }
+
+  updateStats();
+  animFrame=requestAnimationFrame(render);
+}
+
+resizeCanvas();
+initClouds();
+render(0);
+
+// Handle resize
+window.addEventListener('resize',()=>{resizeCanvas();initClouds()});
+
+console.log('✅ 雷暴天氣互動模擬器載入完成！');
+</script>
+</body>
+</html>
